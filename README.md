@@ -286,27 +286,29 @@ Percentages for `tanh` are positions **within the range** from `min_brightness` 
 
 Set `brightness_mode`, `color_temp_mode`, or both to `solar` to follow the light outside at your Home Assistant location. Fades are long in summer and short in winter, without seasonal adjustments. The light peaks at solar noon and is at its minimum after dusk. It is calculated from the sun, so it does not react to the weather.
 
-`solar` works without further settings. To fit it to your day, you can set limits. For example, to wake up to bright light and keep winter evenings from getting dark too early:
+`solar` works without further settings. To fit it to your day, you can set limits. For example, add this to your profile to wake up to bright light and keep winter evenings from getting dark too early:
 
 ```yaml
-adaptive_lighting:
-  - name: "Follow the outdoor light"
-    lights:
-      - light.living_room
-    brightness_mode: solar
-    color_temp_mode: solar
-    brightness_earliest_morning_fade_start: "06:00:00"
-    brightness_latest_morning_fade_finish: "08:30:00"
-    brightness_earliest_evening_fade_finish: "20:00:00"
+brightness_mode: solar
+color_temp_mode: solar
+
+# Morning: stay dim until 06:00, fully bright by 08:30
+brightness_earliest_morning_fade_start: "06:00"
+brightness_latest_morning_fade_finish: "08:30"
+
+# Evening: not fully dimmed before 20:00
+brightness_earliest_evening_fade_finish: "20:00"
 ```
 
-The limits are not a schedule. They act only on days when the natural fade falls outside them. In Berlin, this example gives:
+The limits are not a schedule. They act only on days when the natural fade falls outside them. In Berlin, this example gives (🔵 moved by an earliest limit, 🟠 moved by a latest limit):
 
 | Brightness | Morning, natural | Morning, with limits | Evening, natural | Evening, with limits |
 | --- | --- | --- | --- | --- |
-| March | 05:36–09:38 | 06:00–08:30 | 14:51–18:53 | 14:51–20:00 |
-| June | 03:53–10:11 | 06:00–08:30 | 16:05–22:24 | 16:05–22:24 |
-| December | 07:34–10:18 | 07:08–08:30 | 13:52–16:36 | 13:52–20:00 |
+| March | 05:36 – 09:38 | 🔵 06:00 – 🟠 08:30 | 14:51 – 18:53 | 14:51 – 🔵 20:00 |
+| June | 03:53 – 10:11 | 🔵 06:00 – 🟠 08:30 | 16:05 – 22:24 | 16:05 – 22:24 |
+| December | 07:34 – 10:18 | 🟠 07:08 – 🟠 08:30 | 13:52 – 16:36 | 13:52 – 🔵 20:00 |
+
+In December, the morning fade also starts earlier, so that the light still changes gradually.
 
 Each option exists for brightness (`brightness_`) and color (`color_temp_`):
 
