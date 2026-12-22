@@ -130,7 +130,7 @@ change_switch_settings:
           - tanh
           - solar
     color_temp_mode_time_dark:
-      description: (Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️
+      description: (Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️
       required: false
       example: 900
       selector:
@@ -139,7 +139,7 @@ change_switch_settings:
           mode: box
           unit_of_measurement: s
     color_temp_mode_time_light:
-      description: (Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature after sunrise/before sunset. 🌡️
+      description: (Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the color temperature after sunrise/before sunset. 🌡️
       required: false
       example: 3600
       selector:
@@ -231,7 +231,7 @@ change_switch_settings:
       selector:
         text: null
     sunrise_offset:
-      description: Adjust sunrise time with a positive or negative offset in seconds. ⏰
+      description: Adjust sunrise time with a positive or negative offset in seconds. Not used by the `solar` modes. ⏰
       required: false
       example: 0
       selector:
@@ -239,13 +239,13 @@ change_switch_settings:
           min: -86400
           max: 86300
     sunrise_time:
-      description: Set a fixed time (HH:MM:SS) for sunrise. 🌅
+      description: Set a fixed time (HH:MM:SS) for sunrise. Not used by the `solar` modes. 🌅
       required: false
       example: ''
       selector:
         time: null
     sunset_offset:
-      description: Adjust sunset time with a positive or negative offset in seconds. ⏰
+      description: Adjust sunset time with a positive or negative offset in seconds. Not used by the `solar` modes. ⏰
       required: false
       example: ''
       selector:
@@ -253,19 +253,19 @@ change_switch_settings:
           min: -86400
           max: 86300
     sunset_time:
-      description: Set a fixed time (HH:MM:SS) for sunset. 🌇
+      description: Set a fixed time (HH:MM:SS) for sunset. Not used by the `solar` modes. 🌇
       example: ''
       required: false
       selector:
         time: null
     max_sunrise_time:
-      description: Set the latest virtual sunrise time (HH:MM:SS), allowing for earlier sunrises. 🌅
+      description: Set the latest virtual sunrise time (HH:MM:SS), allowing for earlier sunrises. Not used by the `solar` modes. 🌅
       example: ''
       required: false
       selector:
         time: null
     min_sunset_time:
-      description: Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. 🌇
+      description: Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. Not used by the `solar` modes. 🌇
       example: ''
       required: false
       selector:

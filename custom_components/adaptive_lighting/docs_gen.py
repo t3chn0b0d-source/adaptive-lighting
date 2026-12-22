@@ -22,6 +22,7 @@ def _transform_readme_links(content: str, *, page: str = "") -> str:
         "#while-using-transition_until_sleep-true": "advanced/brightness-modes.md#while-using-transition_until_sleep-true",
         "#triangular_ruler-brightness--color-temperature-formulas": "advanced/brightness-modes.md#brightness-color-temperature-formulas",
         "#chart_with_upwards_trend-custom-ramps-brightness_mode--color_temp_mode": "advanced/brightness-modes.md#custom-ramps",
+        "#sunrise_over_mountains-follow-the-outdoor-light-solar": "advanced/brightness-modes.md#follow-the-outdoor-light",
         "#control_knobs-core-concepts": "advanced/manual-control.md",
         "#control_knobs-regain-manual-control": "advanced/manual-control.md",
         "#level_slider-intensity": "advanced/intensity.md",
