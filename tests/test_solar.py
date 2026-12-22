@@ -2,6 +2,7 @@
 
 import datetime as dt
 import itertools
+from zoneinfo import ZoneInfo
 
 import astral
 import astral.sun
@@ -11,7 +12,9 @@ from homeassistant.components.adaptive_lighting.color_and_brightness import (
 )
 from homeassistant.components.adaptive_lighting.solar import (
     DARK_ELEVATION,
+    MIN_DURATION,
     ROUNDED_FRACTION,
+    Boundaries,
     SolarCurve,
     log_illuminance,
     round_dark_end,
@@ -242,3 +245,312 @@ def test_night_fraction_is_zero_at_every_solar_midnight(observer, date):
         for minutes in (-60, 60):
             near = curve.night_fraction(midnight + dt.timedelta(minutes=minutes))
             assert 0 < near < 0.2
+
+
+BERLIN_TZ = ZoneInfo("Europe/Berlin")
+TROMSO_TZ = ZoneInfo("Europe/Oslo")
+MARCH, JUNE, DECEMBER = DATES
+
+
+def _times(**times):
+    return Boundaries(**{name: dt.time(*time) for name, time in times.items()})
+
+
+def _local_day(curve, date):
+    """Return the curve for each minute of a local day."""
+    start = dt.datetime.combine(date, dt.time(), curve.timezone).astimezone(UTC)
+    return [curve.progress(start + dt.timedelta(minutes=m)) for m in range(24 * 60)]
+
+
+def _berlin(date, flatness=25, **times):
+    return _local_day(SolarCurve(BERLIN, flatness, _times(**times), BERLIN_TZ), date)
+
+
+def _largest_step(values):
+    return max(abs(b - a) for a, b in itertools.pairwise(values))
+
+
+def test_boundaries_do_nothing_when_the_fade_is_within_them():
+    wide = {
+        "earliest_morning_fade_start": (5,),
+        "latest_morning_fade_finish": (11, 30),
+        "earliest_evening_fade_finish": (17,),
+        "latest_evening_fade_finish": (22,),
+    }
+    natural = _berlin(MARCH)
+    assert _berlin(MARCH, **wide) == pytest.approx(natural, abs=1e-3)
+
+
+def test_earliest_morning_fade_start():
+    natural = _berlin(JUNE)
+    values = _berlin(JUNE, earliest_morning_fade_start=(6,))
+    assert natural[6 * 60] > 0.7
+    assert values[: 6 * 60 + 1] == [0] * (6 * 60 + 1)
+    assert values[6 * 60 + 5] > 0
+    # The light catches up without a jump, and the evening does not change.
+    assert _largest_step(values) < 0.05
+    assert values[12 * 60 :] == pytest.approx(natural[12 * 60 :], abs=1e-3)
+
+
+def test_latest_morning_fade_finish():
+    values = _berlin(DECEMBER, latest_morning_fade_finish=(7, 30))
+    assert _berlin(DECEMBER)[7 * 60 + 30] < 0.05
+    assert values[7 * 60 + 29] < 1
+    assert values[7 * 60 + 30] == 1
+    # At most twice as fast as outdoors, so it starts before natural dawn.
+    outdoors = sum(0 < value < 1 for value in _berlin(DECEMBER)[: 12 * 60])
+    indoors = sum(0 < value < 1 for value in values[: 12 * 60])
+    assert indoors == pytest.approx(outdoors / 2, abs=2)
+    assert _largest_step(values) < 0.06
+
+
+def test_earliest_evening_fade_finish():
+    natural = _berlin(DECEMBER)
+    values = _berlin(DECEMBER, earliest_evening_fade_finish=(21,))
+    assert natural[17 * 60] == 0
+    assert values[21 * 60 - 1] > 0
+    assert values[21 * 60] == 0
+    # It leaves the outdoor light gradually from the natural start.
+    start = next(m for m in range(12 * 60, 24 * 60) if natural[m] < 1)
+    assert values[start - 5] == 1
+    assert values[start + 10] < 1
+    assert values[: 12 * 60] == pytest.approx(natural[: 12 * 60], abs=1e-3)
+
+
+@pytest.mark.parametrize("finish", [(21,), (19, 30)])
+def test_latest_evening_fade_finish(finish):
+    values = _berlin(JUNE, latest_evening_fade_finish=finish)
+    minute = finish[0] * 60 + (finish[1] if len(finish) > 1 else 0)
+    assert values[minute - 1] > 0
+    assert values[minute:] == [0] * (24 * 60 - minute)
+    assert _largest_step(values) < 0.06
+
+
+def test_midnight_is_the_end_of_the_day_in_the_evening():
+    values = _berlin(DECEMBER, earliest_evening_fade_finish=(0,))
+    assert values[23 * 60 + 55] > 0
+    assert values[0] == 0
+
+
+def test_latest_evening_fade_finish_at_midnight():
+    # In June, natural dusk in Oslo is after midnight.
+    oslo = astral.Observer(59.91, 10.75)
+    boundaries = _times(latest_evening_fade_finish=(0,))
+    natural = _local_day(SolarCurve(oslo, 25, timezone=TROMSO_TZ), JUNE)
+    values = _local_day(SolarCurve(oslo, 25, boundaries, TROMSO_TZ), JUNE)
+    assert natural[0] > 0.05
+    assert values[0] == 0
+    assert natural[23 * 60] > values[23 * 60] > 0
+
+
+def test_boundaries_apply_to_the_local_date():
+    # Solar noon in Samoa is on the day before in UTC.
+    samoa = astral.Observer(-13.83, -171.77)
+    timezone = ZoneInfo("Pacific/Apia")
+    boundaries = _times(latest_evening_fade_finish=(18,))
+    values = _local_day(SolarCurve(samoa, 25, boundaries, timezone), DECEMBER)
+    assert values[12 * 60] == 1
+    assert values[18 * 60 - 1] > 0
+    assert values[18 * 60 :] == [0] * 6 * 60
+
+
+def test_equal_evening_boundaries_fix_the_finish():
+    finish = {
+        "earliest_evening_fade_finish": (21,),
+        "latest_evening_fade_finish": (21,),
+    }
+    for date in DATES:
+        values = _berlin(date, **finish)
+        assert values[21 * 60 - 1] > 0
+        assert values[21 * 60] == 0
+
+
+def test_two_morning_boundaries_win_over_the_speed_limit():
+    values = _berlin(
+        DECEMBER,
+        earliest_morning_fade_start=(7,),
+        latest_morning_fade_finish=(7, 30),
+    )
+    assert values[7 * 60] == 0
+    assert values[7 * 60 + 30] == 1
+
+
+def test_a_morning_fade_does_not_start_on_the_day_before():
+    curve = SolarCurve(
+        BERLIN,
+        0,
+        _times(latest_morning_fade_finish=(1,)),
+        BERLIN_TZ,
+    )
+    values = _local_day(curve, DECEMBER)
+    assert values[0] == 0
+    assert values[60] == pytest.approx(1, abs=1e-6)
+    assert _local_day(curve, DECEMBER - dt.timedelta(days=1))[22 * 60 :] == [0] * 120
+
+
+def test_fades_that_cross_noon_turn_around_smoothly():
+    # The morning fade needs until after solar noon to catch up.
+    values = _berlin(JUNE, flatness=0, earliest_morning_fade_start=(9, 30))
+    peak = values.index(max(values))
+    assert max(values) < 1
+    assert values[:peak] == sorted(values[:peak])
+    assert values[peak:] == sorted(values[peak:], reverse=True)
+    assert _largest_step(values) < 0.05
+
+
+@pytest.mark.parametrize("date", [dt.date(2027, 3, 28), dt.date(2027, 10, 31)])
+def test_boundaries_use_local_time_when_the_clocks_change(date):
+    times = {
+        "earliest_morning_fade_start": dt.time(7),
+        "latest_evening_fade_finish": dt.time(17),
+    }
+    curve = SolarCurve(BERLIN, 25, Boundaries(**times), BERLIN_TZ)
+    minute = dt.timedelta(minutes=1)
+    start, finish = (
+        dt.datetime.combine(date, time, BERLIN_TZ).astimezone(UTC)
+        for time in times.values()
+    )
+    assert curve.progress(start) == 0
+    assert curve.progress(start + 5 * minute) > 0
+    assert curve.progress(finish - minute) > 0
+    assert curve.progress(finish) == 0
+
+
+@pytest.mark.parametrize("flatness", [0, 25, 100])
+def test_boundaries_reach_the_minimum_when_it_stays_light_outside(flatness):
+    boundaries = _times(
+        earliest_morning_fade_start=(6,),
+        latest_evening_fade_finish=(22,),
+    )
+    assert min(_local_day(SolarCurve(TROMSO, flatness), JUNE)) > 0.5
+    curve = SolarCurve(TROMSO, flatness, boundaries, TROMSO_TZ)
+    values = _local_day(curve, JUNE)
+    assert values[22 * 60 :] == [0] * 120
+    assert values[: 6 * 60] == [0] * 6 * 60
+    assert max(values) == pytest.approx(1, abs=1e-6)
+    assert _largest_step(values) < 0.07
+    # One of the two is enough.
+    evening = _times(latest_evening_fade_finish=(22,))
+    values = _local_day(SolarCurve(TROMSO, flatness, evening, TROMSO_TZ), JUNE)
+    assert values[22 * 60] == 0
+    morning = _times(earliest_morning_fade_start=(6,))
+    values = _local_day(SolarCurve(TROMSO, flatness, morning, TROMSO_TZ), JUNE)
+    assert values[6 * 60] == 0
+    # Other boundaries do not force darkness.
+    other = _times(earliest_evening_fade_finish=(22,))
+    assert min(_local_day(SolarCurve(TROMSO, 25, other, TROMSO_TZ), JUNE)) > 0.5
+
+
+def test_boundaries_in_the_polar_night():
+    far_north = astral.Observer(78.22, 15.65)
+    boundaries = _times(latest_morning_fade_finish=(8,))
+    values = _local_day(SolarCurve(far_north, 25, boundaries, TROMSO_TZ), DECEMBER)
+    assert set(values) == {0}
+
+
+@pytest.mark.parametrize("observer", CITIES)
+def test_no_jump_from_one_day_to_the_next(observer):
+    boundaries = _times(
+        earliest_morning_fade_start=(6,),
+        latest_morning_fade_finish=(8,),
+        earliest_evening_fade_finish=(21,),
+        latest_evening_fade_finish=(23,),
+    )
+    curve = SolarCurve(observer, 25, boundaries, ZoneInfo("Europe/Berlin"))
+    start = dt.datetime(2027, 1, 1, tzinfo=UTC)
+    # A step that is not a whole part of a day checks all times over the year.
+    for number in range(1200):
+        when = start + number * dt.timedelta(hours=7, minutes=17)
+        step = curve.progress(when + dt.timedelta(minutes=1)) - curve.progress(when)
+        assert abs(step) < 0.08
+
+
+@pytest.mark.parametrize(
+    ("times", "problem"),
+    [
+        ({}, None),
+        ({"latest_morning_fade_finish": (12,)}, None),
+        ({"earliest_morning_fade_start": (12, 1)}, "morning fade times"),
+        ({"latest_evening_fade_finish": (0,)}, None),
+        ({"latest_evening_fade_finish": (0, 30)}, "evening fade times"),
+        ({"earliest_evening_fade_finish": (11, 59)}, "evening fade times"),
+        (
+            {
+                "earliest_morning_fade_start": (7,),
+                "latest_morning_fade_finish": (7,),
+            },
+            "earliest morning start",
+        ),
+        (
+            {
+                "earliest_evening_fade_finish": (22,),
+                "latest_evening_fade_finish": (21,),
+            },
+            "earliest evening finish",
+        ),
+        (
+            {
+                "earliest_evening_fade_finish": (0,),
+                "latest_evening_fade_finish": (23,),
+            },
+            "earliest evening finish",
+        ),
+        (
+            {
+                "earliest_evening_fade_finish": (22,),
+                "latest_evening_fade_finish": (0,),
+            },
+            None,
+        ),
+    ],
+)
+def test_problems_with_boundaries(times, problem):
+    found = _times(**times).problem()
+    assert found is None if problem is None else problem in found
+
+
+def test_has_short_morning():
+    start = {"earliest_morning_fade_start": (6,)}
+    assert not _times(**start).has_short_morning()
+    assert _times(**start, latest_morning_fade_finish=(7, 29)).has_short_morning()
+    assert not _times(**start, latest_morning_fade_finish=(7, 30)).has_short_morning()
+
+
+def test_earliest_start_before_dawn():
+    def early(flatness, *finish):
+        times = _times(latest_morning_fade_finish=finish)
+        curve = SolarCurve(BERLIN, flatness, times, BERLIN_TZ)
+        return curve.earliest_start_before_dawn(2027)
+
+    assert early(25, 11) == dt.timedelta()
+    assert dt.timedelta() < early(25, 8, 30) < early(25, 7) < early(0, 7)
+
+
+def test_sleep_blend_waits_for_the_end_of_the_evening_fade():
+    def night(**times):
+        curve = SolarCurve(BERLIN, 0, _times(**times), BERLIN_TZ)
+        start = dt.datetime.combine(DECEMBER, dt.time(12), BERLIN_TZ).astimezone(UTC)
+        whens = [start + dt.timedelta(minutes=m) for m in range(24 * 60)]
+        return [(curve.progress(when), curve.night_fraction(when)) for when in whens]
+
+    for times in (
+        {},
+        {"earliest_evening_fade_finish": (21,)},
+        {"earliest_evening_fade_finish": (21,), "earliest_morning_fade_start": (9,)},
+    ):
+        values = night(**times)
+        blending = [fraction for _, fraction in values if fraction is not None]
+        # It uses the whole time between the two fades, and only that time.
+        assert all((level == 0) == (part is not None) for level, part in values)
+        assert blending[0] == pytest.approx(1, abs=0.02)
+        assert blending[-1] == pytest.approx(1, abs=0.02)
+        assert min(blending) < 1e-4
+
+
+def test_no_sleep_blend_without_enough_time():
+    midnight = astral.sun.noon(BERLIN, DECEMBER) + dt.timedelta(hours=12)
+    late = _times(earliest_evening_fade_finish=(23, 30))
+    curve = SolarCurve(BERLIN, 25, late, BERLIN_TZ)
+    assert SolarCurve(BERLIN, 25).night_fraction(midnight) is not None
+    assert curve.night_fraction(midnight) is None
+    assert dt.timedelta(minutes=30) < MIN_DURATION

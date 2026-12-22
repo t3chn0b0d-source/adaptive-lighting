@@ -203,7 +203,7 @@ async def test_options_schema_has_each_setting_once(hass):
         is_optional = name in OPTIONAL_TIMES | {CONF_LIGHTS}
         assert fields[name]["required"] is not is_optional
         assert ("default" in fields[name]) is not is_optional
-    assert len(OPTIONAL_TIMES) == 6
+    assert len(OPTIONAL_TIMES) == 14
     assert fields["min_brightness"]["default"] == 12
     assert fields["min_brightness"]["valueMin"] == 1
     assert fields["min_brightness"]["valueMax"] == 100
@@ -503,3 +503,34 @@ async def test_menu_duplicate_instance(hass, interval):
         CONF_INTERVAL: interval or DEFAULT_INTERVAL,
     }
     assert entry.options[CONF_INTERVAL] == interval
+
+
+async def test_options_reject_impossible_solar_boundaries(hass):
+    """Show an error instead of saving boundaries that cannot be used."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=DEFAULT_NAME,
+        data={CONF_NAME: DEFAULT_NAME},
+        options={},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    boundaries = {
+        "brightness_earliest_morning_fade_start": "08:00:00",
+        "brightness_latest_morning_fade_finish": "07:00:00",
+    }
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        user_input={**BASIC_DATA, "advanced": {**ADVANCED_DATA, **boundaries}},
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_boundaries"}
+
+    boundaries["brightness_latest_morning_fade_finish"] = "09:30:00"
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        user_input={**BASIC_DATA, "advanced": {**ADVANCED_DATA, **boundaries}},
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert boundaries.items() <= result["data"].items()

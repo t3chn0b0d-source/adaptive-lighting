@@ -283,6 +283,56 @@ DOCS[CONF_COLOR_TEMP_PEAK_FLATNESS] = (
     "help on short winter days, especially at high latitudes. ☀️"
 )
 
+# Boundaries for the `solar` modes. They only act if the natural fade falls outside them.
+CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START = "brightness_earliest_morning_fade_start"
+DOCS[CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a start time: "
+    "brightness does not leave the minimum before this time (HH:MM:SS, 00:00 to "
+    "12:00). Prevents very early light in summer. 🌅"
+)
+CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH = "brightness_latest_morning_fade_finish"
+DOCS[CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: "
+    "brightness reaches the maximum by this time (HH:MM:SS, 00:00 to 12:00). "
+    "Prevents dim mornings in winter. 🌅"
+)
+CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH = "brightness_earliest_evening_fade_finish"
+DOCS[CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: "
+    "brightness does not reach the minimum before this time (HH:MM:SS, 12:00 to "
+    "00:00). Prevents dark evenings in winter. 🌇"
+)
+CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH = "brightness_latest_evening_fade_finish"
+DOCS[CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: "
+    "brightness reaches the minimum by this time (HH:MM:SS, 12:00 to 00:00). Has "
+    "the lights ready for bedtime in summer. 🌇"
+)
+CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START = "color_temp_earliest_morning_fade_start"
+DOCS[CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a start time: the color "
+    "does not leave the minimum before this time (HH:MM:SS, 00:00 to 12:00). "
+    "Prevents very early light in summer. 🌅"
+)
+CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH = "color_temp_latest_morning_fade_finish"
+DOCS[CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the "
+    "color reaches the maximum by this time (HH:MM:SS, 00:00 to 12:00). Prevents "
+    "dim mornings in winter. 🌅"
+)
+CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH = "color_temp_earliest_evening_fade_finish"
+DOCS[CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the "
+    "color does not reach the minimum before this time (HH:MM:SS, 12:00 to 00:00). "
+    "Prevents dark evenings in winter. 🌇"
+)
+CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH = "color_temp_latest_evening_fade_finish"
+DOCS[CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the "
+    "color reaches the minimum by this time (HH:MM:SS, 12:00 to 00:00). Has the "
+    "lights ready for bedtime in summer. 🌇"
+)
+
 CONF_TAKE_OVER_CONTROL, DEFAULT_TAKE_OVER_CONTROL = "take_over_control", True
 DOCS[CONF_TAKE_OVER_CONTROL] = (
     "Pause adaptation of individual lights and hand over (manual) control to other sources that "
@@ -527,6 +577,10 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
         DEFAULT_BRIGHTNESS_PEAK_FLATNESS,
         int_between(0, 100),
     ),
+    (CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START, NONE_STR, str),
+    (CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH, NONE_STR, str),
+    (CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH, NONE_STR, str),
+    (CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH, NONE_STR, str),
     (
         CONF_COLOR_TEMP_MODE,
         DEFAULT_COLOR_TEMP_MODE,
@@ -545,6 +599,10 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
         DEFAULT_COLOR_TEMP_PEAK_FLATNESS,
         int_between(0, 100),
     ),
+    (CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START, NONE_STR, str),
+    (CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH, NONE_STR, str),
+    (CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH, NONE_STR, str),
+    (CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH, NONE_STR, str),
     (CONF_TAKE_OVER_CONTROL, DEFAULT_TAKE_OVER_CONTROL, bool),
     (
         CONF_TAKE_OVER_CONTROL_MODE,
@@ -628,6 +686,14 @@ EXTRA_VALIDATION: dict[str, tuple[Any, Any]] = {
     CONF_BRIGHTNESS_MODE_TIME_DARK: (cv.time_period, timedelta_as_int),
     CONF_COLOR_TEMP_MODE_TIME_LIGHT: (cv.positive_time_period, timedelta_as_int),
     CONF_COLOR_TEMP_MODE_TIME_DARK: (cv.positive_time_period, timedelta_as_int),
+    CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START: (cv.time, str),
+    CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH: (cv.time, str),
+    CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH: (cv.time, str),
+    CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH: (cv.time, str),
+    CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START: (cv.time, str),
+    CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH: (cv.time, str),
+    CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH: (cv.time, str),
+    CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH: (cv.time, str),
 }
 
 

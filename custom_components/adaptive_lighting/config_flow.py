@@ -9,6 +9,7 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 
+from .config import solar_boundaries_problem
 from .const import (  # pylint: disable=unused-import
     BASIC_OPTIONS,
     CONF_INTERVAL,
@@ -131,6 +132,9 @@ def validate_options(user_input: dict[str, Any], errors: dict[str, str]) -> None
         except vol.Invalid:
             _LOGGER.exception("Configuration option %s=%s is incorrect", key, value)
             errors["base"] = "option_error"
+    if not errors and (problem := solar_boundaries_problem(user_input)):
+        _LOGGER.error(problem)
+        errors["base"] = "invalid_boundaries"
 
 
 class OptionsFlowHandler(config_entries.OptionsFlow):

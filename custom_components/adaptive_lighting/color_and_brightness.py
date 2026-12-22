@@ -21,7 +21,7 @@ from homeassistant.util.color import (
     color_xy_to_RGB,
 )
 
-from .solar import SolarCurve
+from .solar import Boundaries, SolarCurve
 
 
 class SunEvent(str, Enum):
@@ -364,9 +364,17 @@ class SunLightSettings:
     color_temp_mode: Literal["default", "linear", "tanh", "solar"] = "default"
     color_temp_mode_time_dark: datetime.timedelta = datetime.timedelta(seconds=900)
     color_temp_mode_time_light: datetime.timedelta = datetime.timedelta(seconds=3600)
-    # 0-100. Only used by the `solar` modes. See `SolarCurve`.
+    # The rest is only used by the `solar` modes. See `SolarCurve` and `Boundaries`.
     brightness_peak_flatness: int = 25
     color_temp_peak_flatness: int = 0
+    brightness_earliest_morning_fade_start: datetime.time | None = None
+    brightness_latest_morning_fade_finish: datetime.time | None = None
+    brightness_earliest_evening_fade_finish: datetime.time | None = None
+    brightness_latest_evening_fade_finish: datetime.time | None = None
+    color_temp_earliest_morning_fade_start: datetime.time | None = None
+    color_temp_latest_morning_fade_finish: datetime.time | None = None
+    color_temp_earliest_evening_fade_finish: datetime.time | None = None
+    color_temp_latest_evening_fade_finish: datetime.time | None = None
     sunrise_offset: datetime.timedelta = datetime.timedelta()
     sunset_offset: datetime.timedelta = datetime.timedelta()
     timezone: datetime.tzinfo = UTC
@@ -393,15 +401,45 @@ class SunLightSettings:
             timezone=self.timezone,
         )
 
+    @property
+    def solar_curves(self) -> dict[str, SolarCurve]:
+        """Return the curves of the `solar` modes in use, by the prefix of their options."""
+        curves = {}
+        if self.brightness_mode == "solar":
+            curves["brightness"] = self._brightness_curve
+        if self.color_temp_mode == "solar":
+            curves["color_temp"] = self._color_temp_curve
+        return curves
+
     @cached_property
     def _brightness_curve(self) -> SolarCurve:
         """Return the outdoor light curve for the brightness."""
-        return SolarCurve(self.astral_observer, self.brightness_peak_flatness)
+        return SolarCurve(
+            self.astral_observer,
+            self.brightness_peak_flatness,
+            Boundaries(
+                earliest_morning_fade_start=self.brightness_earliest_morning_fade_start,
+                latest_morning_fade_finish=self.brightness_latest_morning_fade_finish,
+                earliest_evening_fade_finish=self.brightness_earliest_evening_fade_finish,
+                latest_evening_fade_finish=self.brightness_latest_evening_fade_finish,
+            ),
+            self.timezone,
+        )
 
     @cached_property
     def _color_temp_curve(self) -> SolarCurve:
         """Return the outdoor light curve for the color temperature."""
-        return SolarCurve(self.astral_observer, self.color_temp_peak_flatness)
+        return SolarCurve(
+            self.astral_observer,
+            self.color_temp_peak_flatness,
+            Boundaries(
+                earliest_morning_fade_start=self.color_temp_earliest_morning_fade_start,
+                latest_morning_fade_finish=self.color_temp_latest_morning_fade_finish,
+                earliest_evening_fade_finish=self.color_temp_earliest_evening_fade_finish,
+                latest_evening_fade_finish=self.color_temp_latest_evening_fade_finish,
+            ),
+            self.timezone,
+        )
 
     def _brightness_pct_default(self, dt: datetime.datetime) -> float:
         """Calculate the brightness percentage using the default method."""

@@ -160,7 +160,11 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry
@@ -10992,3 +10996,53 @@ async def test_unloading_one_profile_retires_only_its_exclusive_lights(hass):
     assert ENTITY_LIGHT_2 in manager.lights
     assert manager.is_proactively_adapting(context.id, ENTITY_LIGHT_2)
     assert other.extra_state_attributes["manual_control"] == [ENTITY_LIGHT_2]
+
+
+async def test_solar_boundaries(hass, caplog):
+    """The solar settings reach the curves, and bad or surprising ones are reported."""
+    _, switch = await setup_switch(hass, {})
+
+    async def change(**kwargs):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_CHANGE_SWITCH_SETTINGS,
+            {ATTR_ENTITY_ID: switch.entity_id, **kwargs},
+            blocking=True,
+        )
+        return switch._sun_light_settings
+
+    assert (await change()).solar_curves == {}
+    settings = await change(
+        brightness_mode="solar",
+        color_temp_mode="solar",
+        brightness_peak_flatness=40,
+        brightness_earliest_evening_fade_finish="21:00:00",
+        color_temp_latest_evening_fade_finish="22:30:00",
+    )
+    brightness, color = (settings.solar_curves[k] for k in ("brightness", "color_temp"))
+    assert (brightness.peak_flatness, color.peak_flatness) == (40, 0)
+    assert brightness.boundaries.earliest_evening_fade_finish == datetime.time(21)
+    assert brightness.boundaries.latest_evening_fade_finish is None
+    assert color.boundaries.earliest_evening_fade_finish is None
+    assert color.boundaries.latest_evening_fade_finish == datetime.time(22, 30)
+    assert brightness.timezone.key == hass.config.time_zone
+
+    # A rejected change leaves the current settings in place.
+    with pytest.raises(ServiceValidationError, match="earliest evening finish"):
+        await change(brightness_latest_evening_fade_finish="20:00:00")
+    with pytest.raises(ServiceValidationError, match="Invalid `color_temp` boundaries"):
+        await change(color_temp_latest_morning_fade_finish="13:00:00")
+    assert switch._sun_light_settings == settings
+
+    # Warn once about each change of the boundaries, not on every call.
+    assert "apart" not in caplog.text
+    short = {
+        "brightness_earliest_morning_fade_start": "06:00:00",
+        "brightness_latest_morning_fade_finish": "06:30:00",
+    }
+    await change(**short)
+    await change(**short, max_brightness=90)
+    assert caplog.text.count("less than 90 minutes apart") == 1
+    await change(color_temp_latest_morning_fade_finish="05:00:00")
+    assert "minutes before natural dawn" in caplog.text
+    assert "`color_temp_earliest_morning_fade_start`" in caplog.text
