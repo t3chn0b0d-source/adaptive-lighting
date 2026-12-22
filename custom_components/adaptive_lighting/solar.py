@@ -283,7 +283,8 @@ class SolarCurve:
             start = max(start, first)
         finish = max(finish, start + shortest)
         if last is not None:
-            finish = min(finish, last)
+            # When the clocks go forward, a skipped local time can put `last` first.
+            finish = max(start, min(finish, last))
         return _Fade(outdoor_dark, outdoor_peak, dark=start, peak=finish)
 
     def _evening(

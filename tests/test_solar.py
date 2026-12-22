@@ -416,6 +416,21 @@ def test_boundaries_use_local_time_when_the_clocks_change(date):
     assert curve.progress(finish) == 0
 
 
+@pytest.mark.parametrize("finish", [(3, 15), (3, 30)])
+def test_morning_boundaries_in_the_hour_that_the_clocks_skip(finish):
+    # 02:30 does not exist on this day. It means 03:30, so no time is left for a fade.
+    boundaries = _times(
+        earliest_morning_fade_start=(2, 30),
+        latest_morning_fade_finish=finish,
+    )
+    curve = SolarCurve(BERLIN, 25, boundaries, BERLIN_TZ)
+    start = dt.datetime(2027, 3, 28, 1, 30, tzinfo=UTC)
+    # It stays dark until then, and does not turn bright on the evening before.
+    night = [curve.progress(start - dt.timedelta(minutes=m)) for m in range(1, 7 * 60)]
+    assert set(night) == {0}
+    assert curve.progress(start) == 1
+
+
 @pytest.mark.parametrize("flatness", [0, 25, 100])
 def test_boundaries_reach_the_minimum_when_it_stays_light_outside(flatness):
     boundaries = _times(
