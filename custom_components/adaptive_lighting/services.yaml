@@ -119,7 +119,7 @@ change_switch_settings:
       selector:
         text: null
     color_temp_mode:
-      description: Color temperature mode to use. `default` follows the sun's position (coldest only at solar noon); `linear` and `tanh` ramp between `min_color_temp` and `max_color_temp` around sunrise/sunset, approaching `max_color_temp` between the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`). 🌡️
+      description: Color temperature mode to use. `default` follows the sun's position (coldest only at solar noon); `linear` and `tanh` ramp between `min_color_temp` and `max_color_temp` around sunrise/sunset, approaching `max_color_temp` between the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`); `solar` follows the outdoor light level at your Home Assistant location (uses `color_temp_peak_flatness`). 🌡️
       required: false
       example: default
       selector:
@@ -128,6 +128,7 @@ change_switch_settings:
           - default
           - linear
           - tanh
+          - solar
     color_temp_mode_time_dark:
       description: (Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️
       required: false
@@ -146,6 +147,16 @@ change_switch_settings:
           min: 0
           mode: box
           unit_of_measurement: s
+    color_temp_peak_flatness:
+      description: (Only used if `color_temp_mode='solar'`) How much to widen the time near `max_color_temp`, in percent. `0` reaches it only at solar noon. Higher values help on short winter days, especially at high latitudes. ☀️
+      required: false
+      example: 0
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+          unit_of_measurement: '%'
     min_brightness:
       description: Minimum brightness percentage. 💡
       required: false

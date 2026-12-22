@@ -216,8 +216,10 @@ DOCS[CONF_MAX_SUNSET_TIME] = (
 
 CONF_BRIGHTNESS_MODE, DEFAULT_BRIGHTNESS_MODE = "brightness_mode", "default"
 DOCS[CONF_BRIGHTNESS_MODE] = (
-    "Brightness mode to use. Possible values are `default`, `linear`, and `tanh` "
-    "(uses `brightness_mode_time_dark` and `brightness_mode_time_light`). 📈"
+    "Brightness mode to use. `linear` and `tanh` use `brightness_mode_time_dark` and "
+    "`brightness_mode_time_light`. `solar` follows the outdoor light level at your "
+    "Home Assistant location, so fades are longer or shorter through the year (uses "
+    "`brightness_peak_flatness`). 📈"
 )
 CONF_BRIGHTNESS_MODE_TIME_DARK, DEFAULT_BRIGHTNESS_MODE_TIME_DARK = (
     "brightness_mode_time_dark",
@@ -241,7 +243,9 @@ DOCS[CONF_COLOR_TEMP_MODE] = (
     "Color temperature mode to use. `default` follows the sun's position (coldest only "
     "at solar noon); `linear` and `tanh` ramp between `min_color_temp` and "
     "`max_color_temp` around sunrise/sunset, approaching `max_color_temp` between "
-    "the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`). 🌡️"
+    "the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`); "
+    "`solar` follows the outdoor light level at your Home Assistant location (uses "
+    "`color_temp_peak_flatness`). 🌡️"
 )
 CONF_COLOR_TEMP_MODE_TIME_DARK, DEFAULT_COLOR_TEMP_MODE_TIME_DARK = (
     "color_temp_mode_time_dark",
@@ -258,6 +262,25 @@ CONF_COLOR_TEMP_MODE_TIME_LIGHT, DEFAULT_COLOR_TEMP_MODE_TIME_LIGHT = (
 DOCS[CONF_COLOR_TEMP_MODE_TIME_LIGHT] = (
     "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the "
     "color temperature after sunrise/before sunset. 🌡️"
+)
+
+CONF_BRIGHTNESS_PEAK_FLATNESS, DEFAULT_BRIGHTNESS_PEAK_FLATNESS = (
+    "brightness_peak_flatness",
+    25,
+)
+DOCS[CONF_BRIGHTNESS_PEAK_FLATNESS] = (
+    "(Only used if `brightness_mode='solar'`) How much to widen the time near "
+    "`max_brightness`, in percent. `0` reaches it only at solar noon. Higher values "
+    "help on short winter days, especially at high latitudes. ☀️"
+)
+CONF_COLOR_TEMP_PEAK_FLATNESS, DEFAULT_COLOR_TEMP_PEAK_FLATNESS = (
+    "color_temp_peak_flatness",
+    0,
+)
+DOCS[CONF_COLOR_TEMP_PEAK_FLATNESS] = (
+    "(Only used if `color_temp_mode='solar'`) How much to widen the time near "
+    "`max_color_temp`, in percent. `0` reaches it only at solar noon. Higher values "
+    "help on short winter days, especially at high latitudes. ☀️"
 )
 
 CONF_TAKE_OVER_CONTROL, DEFAULT_TAKE_OVER_CONTROL = "take_over_control", True
@@ -491,7 +514,7 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
         DEFAULT_BRIGHTNESS_MODE,
         selector.SelectSelector(  # type: ignore[arg-type]
             selector.SelectSelectorConfig(
-                options=["default", "linear", "tanh"],
+                options=["default", "linear", "tanh", "solar"],
                 multiple=False,
                 mode=selector.SelectSelectorMode.DROPDOWN,
             ),
@@ -500,11 +523,16 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
     (CONF_BRIGHTNESS_MODE_TIME_DARK, DEFAULT_BRIGHTNESS_MODE_TIME_DARK, int),
     (CONF_BRIGHTNESS_MODE_TIME_LIGHT, DEFAULT_BRIGHTNESS_MODE_TIME_LIGHT, int),
     (
+        CONF_BRIGHTNESS_PEAK_FLATNESS,
+        DEFAULT_BRIGHTNESS_PEAK_FLATNESS,
+        int_between(0, 100),
+    ),
+    (
         CONF_COLOR_TEMP_MODE,
         DEFAULT_COLOR_TEMP_MODE,
         selector.SelectSelector(  # type: ignore[arg-type]
             selector.SelectSelectorConfig(
-                options=["default", "linear", "tanh"],
+                options=["default", "linear", "tanh", "solar"],
                 multiple=False,
                 mode=selector.SelectSelectorMode.DROPDOWN,
             ),
@@ -512,6 +540,11 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
     ),
     (CONF_COLOR_TEMP_MODE_TIME_DARK, DEFAULT_COLOR_TEMP_MODE_TIME_DARK, int),
     (CONF_COLOR_TEMP_MODE_TIME_LIGHT, DEFAULT_COLOR_TEMP_MODE_TIME_LIGHT, int),
+    (
+        CONF_COLOR_TEMP_PEAK_FLATNESS,
+        DEFAULT_COLOR_TEMP_PEAK_FLATNESS,
+        int_between(0, 100),
+    ),
     (CONF_TAKE_OVER_CONTROL, DEFAULT_TAKE_OVER_CONTROL, bool),
     (
         CONF_TAKE_OVER_CONTROL_MODE,

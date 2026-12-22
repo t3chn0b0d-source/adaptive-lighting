@@ -21,6 +21,8 @@ from homeassistant.util.color import (
     color_xy_to_RGB,
 )
 
+from .solar import SolarCurve
+
 
 class SunEvent(str, Enum):
     """A set of sun events that happen during a day."""
@@ -358,10 +360,13 @@ class SunLightSettings:
     max_sunset_time: datetime.time | None
     brightness_mode_time_dark: datetime.timedelta
     brightness_mode_time_light: datetime.timedelta
-    brightness_mode: Literal["default", "linear", "tanh"] = "default"
-    color_temp_mode: Literal["default", "linear", "tanh"] = "default"
+    brightness_mode: Literal["default", "linear", "tanh", "solar"] = "default"
+    color_temp_mode: Literal["default", "linear", "tanh", "solar"] = "default"
     color_temp_mode_time_dark: datetime.timedelta = datetime.timedelta(seconds=900)
     color_temp_mode_time_light: datetime.timedelta = datetime.timedelta(seconds=3600)
+    # 0-100. Only used by the `solar` modes. See `SolarCurve`.
+    brightness_peak_flatness: int = 25
+    color_temp_peak_flatness: int = 0
     sunrise_offset: datetime.timedelta = datetime.timedelta()
     sunset_offset: datetime.timedelta = datetime.timedelta()
     timezone: datetime.tzinfo = UTC
@@ -387,6 +392,16 @@ class SunLightSettings:
             max_sunset_time=self.max_sunset_time,
             timezone=self.timezone,
         )
+
+    @cached_property
+    def _brightness_curve(self) -> SolarCurve:
+        """Return the outdoor light curve for the brightness."""
+        return SolarCurve(self.astral_observer, self.brightness_peak_flatness)
+
+    @cached_property
+    def _color_temp_curve(self) -> SolarCurve:
+        """Return the outdoor light curve for the color temperature."""
+        return SolarCurve(self.astral_observer, self.color_temp_peak_flatness)
 
     def _brightness_pct_default(self, dt: datetime.datetime) -> float:
         """Calculate the brightness percentage using the default method."""
@@ -437,7 +452,18 @@ class SunLightSettings:
         dt: datetime.datetime,
     ) -> tuple[float, float | None] | None:
         """Return the ramp color and its weight in the sleep blend, if found."""
-        assert self.color_temp_mode in ("linear", "tanh")
+        assert self.color_temp_mode in ("linear", "tanh", "solar")
+        if self.color_temp_mode == "solar":
+            base_ct = lerp(
+                self._color_temp_curve.progress(dt),
+                x1=0,
+                x2=1,
+                y1=self.min_color_temp,
+                y2=self.max_color_temp,
+            )
+            if not self.adapt_until_sleep:
+                return base_ct, None
+            return base_ct, self._color_temp_curve.night_fraction(dt)
         endpoints = self.sun.horizon_events(dt)
         if endpoints is None:
             return None
@@ -478,9 +504,17 @@ class SunLightSettings:
         """Calculate the brightness in %."""
         if is_sleep:
             return self.sleep_brightness
-        assert self.brightness_mode in ("default", "linear", "tanh")
+        assert self.brightness_mode in ("default", "linear", "tanh", "solar")
         if self.brightness_mode == "default":
             return self._brightness_pct_default(dt)
+        if self.brightness_mode == "solar":
+            return lerp(
+                self._brightness_curve.progress(dt),
+                x1=0,
+                x2=1,
+                y1=self.min_brightness,
+                y2=self.max_brightness,
+            )
         if self.brightness_mode in ("linear", "tanh"):
             event, ts_event = self.sun.closest_event(dt)
             return self._sun_event_ramp(
