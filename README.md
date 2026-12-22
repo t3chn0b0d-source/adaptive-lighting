@@ -284,7 +284,7 @@ Percentages for `tanh` are positions **within the range** from `min_brightness` 
 <!-- SECTION:solar-mode:START -->
 ### :sunrise_over_mountains: Follow the Outdoor Light (`solar`)
 
-Set `brightness_mode`, `color_temp_mode`, or both to `solar` to follow the light outside at your Home Assistant location. Fades are long in summer and short in winter, without seasonal adjustments. The light peaks at solar noon and is at its minimum after dusk.
+Set `brightness_mode`, `color_temp_mode`, or both to `solar` to follow the light outside at your Home Assistant location. Fades are long in summer and short in winter, without seasonal adjustments. The light peaks at solar noon and is at its minimum after dusk. It is calculated from the sun, so it does not react to the weather.
 
 `solar` works without further settings. To fit it to your day, you can set limits. For example, to wake up to bright light and keep winter evenings from getting dark too early:
 
