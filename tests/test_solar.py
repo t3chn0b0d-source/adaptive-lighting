@@ -31,6 +31,7 @@ CITIES = [
     pytest.param(BERLIN, id="berlin"),
     pytest.param(TROMSO, id="tromso"),
 ]
+KEYS = ("brightness_pct", "color_temp_kelvin")
 DATES = [dt.date(2027, 3, 20), dt.date(2027, 6, 21), dt.date(2027, 12, 22)]
 
 
@@ -569,3 +570,43 @@ def test_no_sleep_blend_without_enough_time():
     assert SolarCurve(BERLIN, 25).night_fraction(midnight) is not None
     assert curve.night_fraction(midnight) is None
     assert dt.timedelta(minutes=30) < MIN_DURATION
+
+
+@pytest.mark.parametrize("observer", CITIES)
+@pytest.mark.parametrize("date", DATES)
+@pytest.mark.parametrize(
+    ("options", "floor"),
+    [
+        ({"intensity_floor": "minimum"}, (10, 2500)),
+        ({"intensity_floor": "sleep"}, (1, 1500)),
+        # The color can then go below the minimum, so the sleep settings are the floor.
+        ({"intensity_floor": "minimum", "adapt_until_sleep": True}, (1, 1500)),
+    ],
+)
+def test_intensity_scales_the_curve(observer, date, options, floor):
+    levels = [
+        _settings(observer, intensity=intensity, **options)
+        for intensity in (0, 50, 100)
+    ]
+    for when in _minutes(date)[::30]:
+        zero, half, full = (
+            [settings.brightness_and_color(when, is_sleep=False)[key] for key in KEYS]
+            for settings in levels
+        )
+        assert zero == list(floor)
+        middle = [(low + high) / 2 for low, high in zip(zero, full, strict=True)]
+        assert half == pytest.approx(middle, abs=0.51)
+
+
+@pytest.mark.parametrize("intensity", [0, 50])
+def test_sleep_mode_ignores_intensity_and_boundaries(intensity):
+    settings = _settings(
+        BERLIN,
+        intensity=intensity,
+        intensity_floor="minimum",
+        brightness_earliest_evening_fade_finish=dt.time(21),
+        color_temp_earliest_morning_fade_start=dt.time(9),
+    )
+    for when in _minutes(DECEMBER)[::60]:
+        asleep = settings.brightness_and_color(when, is_sleep=True)
+        assert [asleep[key] for key in KEYS] == [1, 1500]
