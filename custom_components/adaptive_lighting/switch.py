@@ -117,6 +117,7 @@ from .adaptation_utils import (
     rgb_comparison_target,
 )
 from .color_and_brightness import SunLightSettings, color_temperature_to_planckian_xy
+from .config import solar_boundaries_problem
 from .const import (
     ADAPT_BRIGHTNESS_SWITCH,
     ADAPT_COLOR_SWITCH,
@@ -127,12 +128,22 @@ from .const import (
     CONF_ADAPT_ONLY_ON_BARE_TURN_ON,
     CONF_ADAPT_UNTIL_SLEEP,
     CONF_AUTORESET_CONTROL,
+    CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH,
+    CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START,
+    CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH,
+    CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH,
     CONF_BRIGHTNESS_MODE,
     CONF_BRIGHTNESS_MODE_TIME_DARK,
     CONF_BRIGHTNESS_MODE_TIME_LIGHT,
+    CONF_BRIGHTNESS_PEAK_FLATNESS,
+    CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH,
+    CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START,
+    CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH,
+    CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH,
     CONF_COLOR_TEMP_MODE,
     CONF_COLOR_TEMP_MODE_TIME_DARK,
     CONF_COLOR_TEMP_MODE_TIME_LIGHT,
+    CONF_COLOR_TEMP_PEAK_FLATNESS,
     CONF_DETECT_COLOR_MODE_CHANGES,
     CONF_DETECT_NON_HA_CHANGES,
     CONF_EXPAND_LIGHT_GROUPS,
@@ -204,6 +215,7 @@ from .helpers import (
     remove_vowels,
     short_hash,
 )
+from .solar import EARLY_MORNING, SHORT_MORNING, Boundaries
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Iterable, Mapping
@@ -457,6 +469,10 @@ async def handle_change_switch_settings(
         defaults = switch._config_backup
     else:
         defaults = None
+
+    new_settings = validate(None, service_data=data, defaults=deepcopy(defaults))
+    if problem := solar_boundaries_problem(new_settings):
+        raise ServiceValidationError(problem)
 
     # Copy the defaults before updating settings.
     switch._set_changeable_settings(data=data, defaults=deepcopy(defaults))
@@ -1054,6 +1070,7 @@ class AdaptiveSwitch(SwitchEntity, RestoreEntity):
 
         # Keep the live value when change_switch_settings rebuilds SunLightSettings.
         self._intensity: float = DEFAULT_INTENSITY
+        self._checked_boundaries: dict[str, Boundaries] = {}
 
         # backup data for use in change_switch_settings "configuration" CONF_USE_DEFAULTS
         self._config_backup = deepcopy(data)
@@ -1185,16 +1202,73 @@ class AdaptiveSwitch(SwitchEntity, RestoreEntity):
             color_temp_mode=data[CONF_COLOR_TEMP_MODE],
             color_temp_mode_time_dark=data[CONF_COLOR_TEMP_MODE_TIME_DARK],
             color_temp_mode_time_light=data[CONF_COLOR_TEMP_MODE_TIME_LIGHT],
+            brightness_peak_flatness=data[CONF_BRIGHTNESS_PEAK_FLATNESS],
+            color_temp_peak_flatness=data[CONF_COLOR_TEMP_PEAK_FLATNESS],
+            brightness_earliest_morning_fade_start=data[
+                CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START
+            ],
+            brightness_latest_morning_fade_finish=data[
+                CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH
+            ],
+            brightness_earliest_evening_fade_finish=data[
+                CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH
+            ],
+            brightness_latest_evening_fade_finish=data[
+                CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH
+            ],
+            color_temp_earliest_morning_fade_start=data[
+                CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START
+            ],
+            color_temp_latest_morning_fade_finish=data[
+                CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH
+            ],
+            color_temp_earliest_evening_fade_finish=data[
+                CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH
+            ],
+            color_temp_latest_evening_fade_finish=data[
+                CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH
+            ],
             timezone=zoneinfo.ZoneInfo(self.hass.config.time_zone),
             intensity=self._intensity,
             intensity_floor=data[CONF_INTENSITY_FLOOR],
         )
+        self._warn_about_solar_boundaries()
         _LOGGER.debug(
             "%s: Set switch settings for lights '%s'. now using data: '%s'",
             self._name,
             self.lights,
             data,
         )
+
+    def _warn_about_solar_boundaries(self) -> None:
+        """Warn once about boundaries that work, but may surprise the user."""
+        curves = self._sun_light_settings.solar_curves
+        boundaries = {prefix: curve.boundaries for prefix, curve in curves.items()}
+        if boundaries == self._checked_boundaries:
+            return
+        self._checked_boundaries = boundaries
+        for prefix, curve in curves.items():
+            if curve.boundaries.has_short_morning():
+                _LOGGER.warning(
+                    "%s: The `%s` morning boundaries are less than %d minutes apart, "
+                    "so the light can change quickly.",
+                    self._name,
+                    prefix,
+                    SHORT_MORNING.total_seconds() / 60,
+                )
+            if curve.boundaries.latest_morning_fade_finish is None:
+                continue
+            early = curve.earliest_start_before_dawn(dt_util.utcnow().year)
+            if early > EARLY_MORNING:
+                _LOGGER.warning(
+                    "%s: To respect `%s_latest_morning_fade_finish`, the morning fade "
+                    "starts up to %d minutes before natural dawn on some days. Set "
+                    "`%s_earliest_morning_fade_start` to limit this.",
+                    self._name,
+                    prefix,
+                    early.total_seconds() / 60,
+                    prefix,
+                )
 
     @property
     def name(self) -> str | None:

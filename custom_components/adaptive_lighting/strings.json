@@ -53,7 +53,7 @@
               "sleep_rgb_or_color_temp": "sleep_rgb_or_color_temp",
               "sleep_rgb_color": "sleep_rgb_color",
               "sleep_transition": "sleep_transition",
-              "transition_until_sleep": "transition_until_sleep: Blend nighttime color toward the configured sleep color at solar midnight. Custom color ramps only blend if the dark ramp leaves room on both sides of solar midnight. Does not change the unscaled brightness curve. Forces the `sleep` intensity floor. 🌙",
+              "transition_until_sleep": "transition_until_sleep: Blend nighttime color toward the configured sleep color at solar midnight. Custom color ramps only blend if the dark ramp leaves room on both sides of solar midnight. With `color_temp_mode='solar'`, the blend starts after the evening fade. Does not change the unscaled brightness curve. Forces the `sleep` intensity floor. 🌙",
               "intensity_floor": "intensity_floor",
               "sunrise_time": "sunrise_time",
               "min_sunrise_time": "min_sunrise_time",
@@ -66,9 +66,19 @@
               "brightness_mode": "brightness_mode",
               "brightness_mode_time_dark": "brightness_mode_time_dark",
               "brightness_mode_time_light": "brightness_mode_time_light",
+              "brightness_peak_flatness": "brightness_peak_flatness",
+              "brightness_earliest_morning_fade_start": "brightness_earliest_morning_fade_start",
+              "brightness_latest_morning_fade_finish": "brightness_latest_morning_fade_finish",
+              "brightness_earliest_evening_fade_finish": "brightness_earliest_evening_fade_finish",
+              "brightness_latest_evening_fade_finish": "brightness_latest_evening_fade_finish",
               "color_temp_mode": "color_temp_mode",
               "color_temp_mode_time_dark": "color_temp_mode_time_dark",
               "color_temp_mode_time_light": "color_temp_mode_time_light",
+              "color_temp_peak_flatness": "color_temp_peak_flatness",
+              "color_temp_earliest_morning_fade_start": "color_temp_earliest_morning_fade_start",
+              "color_temp_latest_morning_fade_finish": "color_temp_latest_morning_fade_finish",
+              "color_temp_earliest_evening_fade_finish": "color_temp_earliest_evening_fade_finish",
+              "color_temp_latest_evening_fade_finish": "color_temp_latest_evening_fade_finish",
               "take_over_control": "take_over_control: Pause adaptation of individual lights and hand over (manual) control to other sources that issue `light.turn_on` calls for lights that are on. 🔒",
               "take_over_control_mode": "take_over_control_mode",
               "detect_non_ha_changes": "detect_non_ha_changes: Adapts lights that go from `off` to `on` without a matching Home Assistant turn-on (`light.turn_on` or `light.toggle` from `off`), unless `manual_control_on_external_turn_on` is enabled. This can happen with a physical switch, vendor app, Siri, or Google Assistant. Reconnecting from `unavailable` is handled separately. Pauses adaptation and marks manual control when it detects external changes to an already-on light. Needs `take_over_control` enabled. 🕵️ Caution: ⚠️ Some lights might falsely indicate an 'on' state, which could result in lights turning on unexpectedly. Note that this calls `homeassistant.update_entity` every `interval`! Disable this feature if you encounter such issues.",
@@ -93,20 +103,30 @@
               "sleep_rgb_color": "RGB color in sleep mode (used when `sleep_rgb_or_color_temp` is \"rgb_color\"). 🌈",
               "sleep_transition": "Duration of transition when \"sleep mode\" is toggled in seconds. 😴",
               "intensity_floor": "What 0% on the intensity dial means. `sleep` blends towards `sleep_brightness` and the configured sleep color; `minimum` towards `min_brightness`/`min_color_temp`. `transition_until_sleep` forces the sleep endpoint. Lower intensity dims only when the endpoint is below the current adaptive value. 🎚️",
-              "sunrise_time": "Set a fixed time (HH:MM:SS) for sunrise. 🌅",
-              "min_sunrise_time": "Set the earliest virtual sunrise time (HH:MM:SS), allowing for later sunrises. 🌅",
-              "max_sunrise_time": "Set the latest virtual sunrise time (HH:MM:SS), allowing for earlier sunrises. 🌅",
-              "sunrise_offset": "Adjust sunrise time with a positive or negative offset in seconds. ⏰",
-              "sunset_time": "Set a fixed time (HH:MM:SS) for sunset. 🌇",
-              "min_sunset_time": "Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. 🌇",
-              "max_sunset_time": "Set the latest virtual sunset time (HH:MM:SS), allowing for earlier sunsets. 🌇",
-              "sunset_offset": "Adjust sunset time with a positive or negative offset in seconds. ⏰",
-              "brightness_mode": "Brightness mode to use. Possible values are `default`, `linear`, and `tanh` (uses `brightness_mode_time_dark` and `brightness_mode_time_light`). 📈",
-              "brightness_mode_time_dark": "(Ignored if `brightness_mode='default'`) The duration in seconds to ramp up/down the brightness before/after sunrise/sunset. 📈📉",
-              "brightness_mode_time_light": "(Ignored if `brightness_mode='default'`) The duration in seconds to ramp up/down the brightness after/before sunrise/sunset. 📈📉.",
-              "color_temp_mode": "Color temperature mode to use. `default` follows the sun's position (coldest only at solar noon); `linear` and `tanh` ramp between `min_color_temp` and `max_color_temp` around sunrise/sunset, approaching `max_color_temp` between the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`). 🌡️",
-              "color_temp_mode_time_dark": "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️",
-              "color_temp_mode_time_light": "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature after sunrise/before sunset. 🌡️",
+              "sunrise_time": "Set a fixed time (HH:MM:SS) for sunrise. Not used by the `solar` modes. 🌅",
+              "min_sunrise_time": "Set the earliest virtual sunrise time (HH:MM:SS), allowing for later sunrises. Not used by the `solar` modes. 🌅",
+              "max_sunrise_time": "Set the latest virtual sunrise time (HH:MM:SS), allowing for earlier sunrises. Not used by the `solar` modes. 🌅",
+              "sunrise_offset": "Adjust sunrise time with a positive or negative offset in seconds. Not used by the `solar` modes. ⏰",
+              "sunset_time": "Set a fixed time (HH:MM:SS) for sunset. Not used by the `solar` modes. 🌇",
+              "min_sunset_time": "Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. Not used by the `solar` modes. 🌇",
+              "max_sunset_time": "Set the latest virtual sunset time (HH:MM:SS), allowing for earlier sunsets. Not used by the `solar` modes. 🌇",
+              "sunset_offset": "Adjust sunset time with a positive or negative offset in seconds. Not used by the `solar` modes. ⏰",
+              "brightness_mode": "Brightness mode to use. `linear` and `tanh` use `brightness_mode_time_dark` and `brightness_mode_time_light`. `solar` follows the outdoor light level at your Home Assistant location, so fades are longer or shorter through the year (uses `brightness_peak_flatness`). 📈",
+              "brightness_mode_time_dark": "(Only used if `brightness_mode` is `linear` or `tanh`) The duration in seconds to ramp up/down the brightness before/after sunrise/sunset. 📈📉",
+              "brightness_mode_time_light": "(Only used if `brightness_mode` is `linear` or `tanh`) The duration in seconds to ramp up/down the brightness after/before sunrise/sunset. 📈📉.",
+              "brightness_peak_flatness": "(Only used if `brightness_mode='solar'`) How much to widen the time near `max_brightness`, in percent. `0` reaches it only at solar noon. Higher values help on short winter days, especially at high latitudes. ☀️",
+              "brightness_earliest_morning_fade_start": "(Only used if `brightness_mode='solar'`) Boundary, not a start time: brightness does not leave the minimum before this time (HH:MM:SS, 00:00 to 12:00). Prevents very early light in summer. 🌅",
+              "brightness_latest_morning_fade_finish": "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: brightness reaches the maximum by this time (HH:MM:SS, 00:00 to 12:00). Prevents dim mornings in winter. 🌅",
+              "brightness_earliest_evening_fade_finish": "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: brightness does not reach the minimum before this time (HH:MM:SS, 12:00 to 00:00). Prevents dark evenings in winter. 🌇",
+              "brightness_latest_evening_fade_finish": "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: brightness reaches the minimum by this time (HH:MM:SS, 12:00 to 00:00). Has the lights ready for bedtime in summer. 🌇",
+              "color_temp_mode": "Color temperature mode to use. `default` follows the sun's position (coldest only at solar noon); `linear` and `tanh` ramp between `min_color_temp` and `max_color_temp` around sunrise/sunset, approaching `max_color_temp` between the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`); `solar` follows the outdoor light level at your Home Assistant location (uses `color_temp_peak_flatness`). 🌡️",
+              "color_temp_mode_time_dark": "(Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️",
+              "color_temp_mode_time_light": "(Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the color temperature after sunrise/before sunset. 🌡️",
+              "color_temp_peak_flatness": "(Only used if `color_temp_mode='solar'`) How much to widen the time near `max_color_temp`, in percent. `0` reaches it only at solar noon. Higher values help on short winter days, especially at high latitudes. ☀️",
+              "color_temp_earliest_morning_fade_start": "(Only used if `color_temp_mode='solar'`) Boundary, not a start time: the color does not leave the minimum before this time (HH:MM:SS, 00:00 to 12:00). Prevents cool light very early in summer. 🌅",
+              "color_temp_latest_morning_fade_finish": "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the color reaches the maximum by this time (HH:MM:SS, 00:00 to 12:00). Keeps winter mornings from staying warm for long. 🌅",
+              "color_temp_earliest_evening_fade_finish": "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the color does not reach the minimum before this time (HH:MM:SS, 12:00 to 00:00). Keeps winter evenings from turning warm too early. 🌇",
+              "color_temp_latest_evening_fade_finish": "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the color reaches the minimum by this time (HH:MM:SS, 12:00 to 00:00). Has the color ready for bedtime in summer. 🌇",
               "take_over_control_mode": "The adaptation pausing mode when other sources change brightness and/or color of lights. `pause_all` always pauses both brightness and color adaptation. `pause_changed` pauses the adaptation of only the changed attributes and continues adapting unchanged attributes, e.g., continues color adaptation when only brightness was changed.",
               "autoreset_control_seconds": "Automatically reset the manual control after a number of seconds. Set to 0 to disable. ⏲️",
               "send_split_delay": "Delay (ms) between `separate_turn_on_commands` for lights that don't support simultaneous brightness and color setting. ⏲️",
@@ -118,6 +138,7 @@
     },
     "error": {
       "option_error": "Invalid option",
+      "invalid_boundaries": "Morning fade times must be between 00:00 and 12:00, evening fade times between 12:00 and 00:00, and earliest times must come before latest times (evening times may be equal)",
       "entity_missing": "One or more selected light entities are missing from Home Assistant"
     }
   },
@@ -207,16 +228,20 @@
           "name": "max_color_temp"
         },
         "color_temp_mode": {
-          "description": "Color temperature mode to use. `default` follows the sun's position (coldest only at solar noon); `linear` and `tanh` ramp between `min_color_temp` and `max_color_temp` around sunrise/sunset, approaching `max_color_temp` between the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`). 🌡️",
+          "description": "Color temperature mode to use. `default` follows the sun's position (coldest only at solar noon); `linear` and `tanh` ramp between `min_color_temp` and `max_color_temp` around sunrise/sunset, approaching `max_color_temp` between the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`); `solar` follows the outdoor light level at your Home Assistant location (uses `color_temp_peak_flatness`). 🌡️",
           "name": "color_temp_mode"
         },
         "color_temp_mode_time_dark": {
-          "description": "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️",
+          "description": "(Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the color temperature before sunrise/after sunset. 🌡️",
           "name": "color_temp_mode_time_dark"
         },
         "color_temp_mode_time_light": {
-          "description": "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the color temperature after sunrise/before sunset. 🌡️",
+          "description": "(Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the color temperature after sunrise/before sunset. 🌡️",
           "name": "color_temp_mode_time_light"
+        },
+        "color_temp_peak_flatness": {
+          "description": "(Only used if `color_temp_mode='solar'`) How much to widen the time near `max_color_temp`, in percent. `0` reaches it only at solar noon. Higher values help on short winter days, especially at high latitudes. ☀️",
+          "name": "color_temp_peak_flatness"
         },
         "min_brightness": {
           "description": "Minimum brightness percentage. 💡",
@@ -267,27 +292,27 @@
           "name": "sleep_color_temp"
         },
         "sunrise_offset": {
-          "description": "Adjust sunrise time with a positive or negative offset in seconds. ⏰",
+          "description": "Adjust sunrise time with a positive or negative offset in seconds. Not used by the `solar` modes. ⏰",
           "name": "sunrise_offset"
         },
         "sunrise_time": {
-          "description": "Set a fixed time (HH:MM:SS) for sunrise. 🌅",
+          "description": "Set a fixed time (HH:MM:SS) for sunrise. Not used by the `solar` modes. 🌅",
           "name": "sunrise_time"
         },
         "sunset_offset": {
-          "description": "Adjust sunset time with a positive or negative offset in seconds. ⏰",
+          "description": "Adjust sunset time with a positive or negative offset in seconds. Not used by the `solar` modes. ⏰",
           "name": "sunset_offset"
         },
         "sunset_time": {
-          "description": "Set a fixed time (HH:MM:SS) for sunset. 🌇",
+          "description": "Set a fixed time (HH:MM:SS) for sunset. Not used by the `solar` modes. 🌇",
           "name": "sunset_time"
         },
         "max_sunrise_time": {
-          "description": "Set the latest virtual sunrise time (HH:MM:SS), allowing for earlier sunrises. 🌅",
+          "description": "Set the latest virtual sunrise time (HH:MM:SS), allowing for earlier sunrises. Not used by the `solar` modes. 🌅",
           "name": "max_sunrise_time"
         },
         "min_sunset_time": {
-          "description": "Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. 🌇",
+          "description": "Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. Not used by the `solar` modes. 🌇",
           "name": "min_sunset_time"
         },
         "take_over_control": {

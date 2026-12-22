@@ -423,3 +423,13 @@ async def test_change_switch_settings_rejects_turn_on_lights(hass):
             {ATTR_ENTITY_ID: switch.entity_id, CONF_TURN_ON_LIGHTS: True},
             blocking=True,
         )
+
+
+def test_yaml_rejects_impossible_solar_boundaries():
+    """Check YAML boundaries when the configuration is loaded."""
+    name = "color_temp_latest_evening_fade_finish"
+    domain = adaptive_lighting.DOMAIN
+    config = adaptive_lighting.CONFIG_SCHEMA({domain: {name: "22:00"}})
+    assert config[domain][0][name] == "22:00:00"
+    with pytest.raises(INVALID_ERRORS, match="evening fade times"):
+        adaptive_lighting.CONFIG_SCHEMA({domain: {name: "02:00"}})

@@ -160,7 +160,11 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry
@@ -10992,3 +10996,146 @@ async def test_unloading_one_profile_retires_only_its_exclusive_lights(hass):
     assert ENTITY_LIGHT_2 in manager.lights
     assert manager.is_proactively_adapting(context.id, ENTITY_LIGHT_2)
     assert other.extra_state_attributes["manual_control"] == [ENTITY_LIGHT_2]
+
+
+async def test_solar_boundaries(hass, caplog):
+    """The solar settings reach the curves, and bad or surprising ones are reported."""
+    _, switch = await setup_switch(hass, {})
+
+    async def change(**kwargs):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_CHANGE_SWITCH_SETTINGS,
+            {ATTR_ENTITY_ID: switch.entity_id, **kwargs},
+            blocking=True,
+        )
+        return switch._sun_light_settings
+
+    assert (await change()).solar_curves == {}
+    settings = await change(
+        brightness_mode="solar",
+        color_temp_mode="solar",
+        brightness_peak_flatness=40,
+        brightness_earliest_evening_fade_finish="21:00:00",
+        color_temp_latest_evening_fade_finish="22:30:00",
+    )
+    brightness, color = (settings.solar_curves[k] for k in ("brightness", "color_temp"))
+    assert (brightness.peak_flatness, color.peak_flatness) == (40, 0)
+    assert brightness.boundaries.earliest_evening_fade_finish == datetime.time(21)
+    assert brightness.boundaries.latest_evening_fade_finish is None
+    assert color.boundaries.earliest_evening_fade_finish is None
+    assert color.boundaries.latest_evening_fade_finish == datetime.time(22, 30)
+    assert brightness.timezone.key == hass.config.time_zone
+
+    # A rejected change leaves the current settings in place.
+    with pytest.raises(ServiceValidationError, match="earliest evening finish"):
+        await change(brightness_latest_evening_fade_finish="20:00:00")
+    with pytest.raises(ServiceValidationError, match="Invalid `color_temp` boundaries"):
+        await change(color_temp_latest_morning_fade_finish="13:00:00")
+    assert switch._sun_light_settings == settings
+
+    # Warn once about each change of the boundaries, not on every call.
+    assert "apart" not in caplog.text
+    short = {
+        "brightness_earliest_morning_fade_start": "06:00:00",
+        "brightness_latest_morning_fade_finish": "06:30:00",
+    }
+    await change(**short)
+    await change(**short, max_brightness=90)
+    assert caplog.text.count("less than 90 minutes apart") == 1
+    await change(color_temp_latest_morning_fade_finish="05:00:00")
+    assert "minutes before natural dawn" in caplog.text
+    assert "`color_temp_earliest_morning_fade_start`" in caplog.text
+
+
+async def test_solar_with_manual_control_sleep_mode_and_intensity(hass):
+    """The other features keep working while the lights follow the `solar` curve."""
+    await async_process_ha_core_config(
+        hass,
+        {
+            "latitude": 52.52,
+            "longitude": 13.4,
+            "time_zone": "Europe/Berlin",
+            "country": "DE",
+        },
+    )
+    await setup_lights(hass)
+    _, switch = await setup_switch(
+        hass,
+        {
+            CONF_LIGHTS: [ENTITY_LIGHT_1, ENTITY_LIGHT_2],
+            CONF_BRIGHTNESS_MODE: "solar",
+            CONF_COLOR_TEMP_MODE: "solar",
+            CONF_MIN_BRIGHTNESS: 20,
+            CONF_MAX_BRIGHTNESS: 100,
+            CONF_MIN_COLOR_TEMP: 2500,
+            CONF_MAX_COLOR_TEMP: 5000,
+            "sleep_brightness": 2,
+            "sleep_color_temp": 2200,
+            CONF_INITIAL_TRANSITION: 0,
+            CONF_SLEEP_TRANSITION: 0,
+            CONF_TRANSITION: 0,
+            CONF_TAKE_OVER_CONTROL_MODE: TakeOverControlMode.PAUSE_CHANGED.value,
+        },
+        intensity_enabled=True,
+    )
+
+    async def call(domain, service, entity_id, **data):
+        await hass.services.async_call(
+            domain,
+            service,
+            {ATTR_ENTITY_ID: entity_id, **data},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+
+    def light(entity_id):
+        attributes = hass.states.get(entity_id).attributes
+        return attributes[ATTR_BRIGHTNESS], attributes[ATTR_COLOR_TEMP_KELVIN]
+
+    def lit(brightness_pct, kelvin):
+        # Lights round the color temperature to whole mireds.
+        return (
+            pytest.approx(brightness_pct * 2.55, abs=1),
+            pytest.approx(kelvin, abs=30),
+        )
+
+    async def adapt():
+        await switch._update_attrs_and_maybe_adapt_lights(
+            context=switch.create_context("test"),
+            transition=0,
+        )
+        await hass.async_block_till_done()
+
+    noon = datetime.datetime(2027, 12, 22, 11, 5, tzinfo=dt_util.UTC)
+    with patch(
+        "homeassistant.components.adaptive_lighting.color_and_brightness.utcnow",
+        return_value=noon,
+    ) as now:
+        await adapt()
+        assert light(ENTITY_LIGHT_1) == light(ENTITY_LIGHT_2) == lit(100, 5000)
+
+        # A manual brightness stays, while the color still follows the sun.
+        await call(LIGHT_DOMAIN, SERVICE_TURN_ON, ENTITY_LIGHT_1, brightness=77)
+        now.return_value = noon + datetime.timedelta(hours=3, minutes=30)
+        await adapt()
+        brightness, kelvin = light(ENTITY_LIGHT_2)
+        assert 60 < brightness < 240
+        assert 2600 < kelvin < 4500
+        assert light(ENTITY_LIGHT_1) == (77, kelvin)
+        now.return_value = noon + datetime.timedelta(hours=8)
+        await adapt()
+        assert light(ENTITY_LIGHT_1) == (77, pytest.approx(2500, abs=30))
+        assert light(ENTITY_LIGHT_2) == lit(20, 2500)
+
+        # Sleep mode wins, also in the middle of the day, and then gives control back.
+        now.return_value = noon
+        sleep_mode = switch.sleep_mode_switch.entity_id
+        await call(SWITCH_DOMAIN, SERVICE_TURN_ON, sleep_mode)
+        assert light(ENTITY_LIGHT_1) == light(ENTITY_LIGHT_2) == lit(2, 2200)
+        await call(SWITCH_DOMAIN, SERVICE_TURN_OFF, sleep_mode)
+        assert light(ENTITY_LIGHT_1) == light(ENTITY_LIGHT_2) == lit(100, 5000)
+
+        # The dial scales the curve towards the sleep settings.
+        await call(NUMBER_DOMAIN, "set_value", ENTITY_INTENSITY_NUMBER, value=50)
+        assert light(ENTITY_LIGHT_1) == light(ENTITY_LIGHT_2) == lit(51, 3600)

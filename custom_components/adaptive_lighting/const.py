@@ -179,52 +179,63 @@ DOCS[CONF_SLEEP_RGB_OR_COLOR_TEMP] = (
 
 CONF_SUNRISE_OFFSET, DEFAULT_SUNRISE_OFFSET = "sunrise_offset", 0
 DOCS[CONF_SUNRISE_OFFSET] = (
-    "Adjust sunrise time with a positive or negative offset in seconds. ⏰"
+    "Adjust sunrise time with a positive or negative offset in seconds. "
+    "Not used by the `solar` modes. ⏰"
 )
 
 CONF_SUNRISE_TIME = "sunrise_time"
-DOCS[CONF_SUNRISE_TIME] = "Set a fixed time (HH:MM:SS) for sunrise. 🌅"
+DOCS[CONF_SUNRISE_TIME] = (
+    "Set a fixed time (HH:MM:SS) for sunrise. Not used by the `solar` modes. 🌅"
+)
 
 CONF_MIN_SUNRISE_TIME = "min_sunrise_time"
 DOCS[CONF_MIN_SUNRISE_TIME] = (
-    "Set the earliest virtual sunrise time (HH:MM:SS), allowing for later sunrises. 🌅"
+    "Set the earliest virtual sunrise time (HH:MM:SS), allowing for later sunrises. "
+    "Not used by the `solar` modes. 🌅"
 )
 
 CONF_MAX_SUNRISE_TIME = "max_sunrise_time"
 DOCS[CONF_MAX_SUNRISE_TIME] = (
     "Set the latest virtual sunrise time (HH:MM:SS), allowing"
-    " for earlier sunrises. 🌅"
+    " for earlier sunrises. Not used by the `solar` modes. 🌅"
 )
 
 CONF_SUNSET_OFFSET, DEFAULT_SUNSET_OFFSET = "sunset_offset", 0
 DOCS[CONF_SUNSET_OFFSET] = (
-    "Adjust sunset time with a positive or negative offset in seconds. ⏰"
+    "Adjust sunset time with a positive or negative offset in seconds. "
+    "Not used by the `solar` modes. ⏰"
 )
 
 CONF_SUNSET_TIME = "sunset_time"
-DOCS[CONF_SUNSET_TIME] = "Set a fixed time (HH:MM:SS) for sunset. 🌇"
+DOCS[CONF_SUNSET_TIME] = (
+    "Set a fixed time (HH:MM:SS) for sunset. Not used by the `solar` modes. 🌇"
+)
 
 CONF_MIN_SUNSET_TIME = "min_sunset_time"
 DOCS[CONF_MIN_SUNSET_TIME] = (
-    "Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. 🌇"
+    "Set the earliest virtual sunset time (HH:MM:SS), allowing for later sunsets. "
+    "Not used by the `solar` modes. 🌇"
 )
 
 CONF_MAX_SUNSET_TIME = "max_sunset_time"
 DOCS[CONF_MAX_SUNSET_TIME] = (
-    "Set the latest virtual sunset time (HH:MM:SS), allowing for earlier sunsets. 🌇"
+    "Set the latest virtual sunset time (HH:MM:SS), allowing for earlier sunsets. "
+    "Not used by the `solar` modes. 🌇"
 )
 
 CONF_BRIGHTNESS_MODE, DEFAULT_BRIGHTNESS_MODE = "brightness_mode", "default"
 DOCS[CONF_BRIGHTNESS_MODE] = (
-    "Brightness mode to use. Possible values are `default`, `linear`, and `tanh` "
-    "(uses `brightness_mode_time_dark` and `brightness_mode_time_light`). 📈"
+    "Brightness mode to use. `linear` and `tanh` use `brightness_mode_time_dark` and "
+    "`brightness_mode_time_light`. `solar` follows the outdoor light level at your "
+    "Home Assistant location, so fades are longer or shorter through the year (uses "
+    "`brightness_peak_flatness`). 📈"
 )
 CONF_BRIGHTNESS_MODE_TIME_DARK, DEFAULT_BRIGHTNESS_MODE_TIME_DARK = (
     "brightness_mode_time_dark",
     900,
 )
 DOCS[CONF_BRIGHTNESS_MODE_TIME_DARK] = (
-    "(Ignored if `brightness_mode='default'`) The duration in seconds to ramp up/down "
+    "(Only used if `brightness_mode` is `linear` or `tanh`) The duration in seconds to ramp up/down "
     "the brightness before/after sunrise/sunset. 📈📉"
 )
 CONF_BRIGHTNESS_MODE_TIME_LIGHT, DEFAULT_BRIGHTNESS_MODE_TIME_LIGHT = (
@@ -232,7 +243,7 @@ CONF_BRIGHTNESS_MODE_TIME_LIGHT, DEFAULT_BRIGHTNESS_MODE_TIME_LIGHT = (
     3600,
 )
 DOCS[CONF_BRIGHTNESS_MODE_TIME_LIGHT] = (
-    "(Ignored if `brightness_mode='default'`) The duration in seconds to ramp up/down "
+    "(Only used if `brightness_mode` is `linear` or `tanh`) The duration in seconds to ramp up/down "
     "the brightness after/before sunrise/sunset. 📈📉."
 )
 
@@ -241,14 +252,16 @@ DOCS[CONF_COLOR_TEMP_MODE] = (
     "Color temperature mode to use. `default` follows the sun's position (coldest only "
     "at solar noon); `linear` and `tanh` ramp between `min_color_temp` and "
     "`max_color_temp` around sunrise/sunset, approaching `max_color_temp` between "
-    "the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`). 🌡️"
+    "the ramps (uses `color_temp_mode_time_dark` and `color_temp_mode_time_light`); "
+    "`solar` follows the outdoor light level at your Home Assistant location (uses "
+    "`color_temp_peak_flatness`). 🌡️"
 )
 CONF_COLOR_TEMP_MODE_TIME_DARK, DEFAULT_COLOR_TEMP_MODE_TIME_DARK = (
     "color_temp_mode_time_dark",
     900,
 )
 DOCS[CONF_COLOR_TEMP_MODE_TIME_DARK] = (
-    "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the "
+    "(Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the "
     "color temperature before sunrise/after sunset. 🌡️"
 )
 CONF_COLOR_TEMP_MODE_TIME_LIGHT, DEFAULT_COLOR_TEMP_MODE_TIME_LIGHT = (
@@ -256,8 +269,77 @@ CONF_COLOR_TEMP_MODE_TIME_LIGHT, DEFAULT_COLOR_TEMP_MODE_TIME_LIGHT = (
     3600,
 )
 DOCS[CONF_COLOR_TEMP_MODE_TIME_LIGHT] = (
-    "(Ignored if `color_temp_mode='default'`) The duration in seconds to ramp the "
+    "(Only used if `color_temp_mode` is `linear` or `tanh`) The duration in seconds to ramp the "
     "color temperature after sunrise/before sunset. 🌡️"
+)
+
+CONF_BRIGHTNESS_PEAK_FLATNESS, DEFAULT_BRIGHTNESS_PEAK_FLATNESS = (
+    "brightness_peak_flatness",
+    25,
+)
+DOCS[CONF_BRIGHTNESS_PEAK_FLATNESS] = (
+    "(Only used if `brightness_mode='solar'`) How much to widen the time near "
+    "`max_brightness`, in percent. `0` reaches it only at solar noon. Higher values "
+    "help on short winter days, especially at high latitudes. ☀️"
+)
+CONF_COLOR_TEMP_PEAK_FLATNESS, DEFAULT_COLOR_TEMP_PEAK_FLATNESS = (
+    "color_temp_peak_flatness",
+    0,
+)
+DOCS[CONF_COLOR_TEMP_PEAK_FLATNESS] = (
+    "(Only used if `color_temp_mode='solar'`) How much to widen the time near "
+    "`max_color_temp`, in percent. `0` reaches it only at solar noon. Higher values "
+    "help on short winter days, especially at high latitudes. ☀️"
+)
+
+# Boundaries for the `solar` modes. They only act if the natural fade falls outside them.
+CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START = "brightness_earliest_morning_fade_start"
+DOCS[CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a start time: "
+    "brightness does not leave the minimum before this time (HH:MM:SS, 00:00 to "
+    "12:00). Prevents very early light in summer. 🌅"
+)
+CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH = "brightness_latest_morning_fade_finish"
+DOCS[CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: "
+    "brightness reaches the maximum by this time (HH:MM:SS, 00:00 to 12:00). "
+    "Prevents dim mornings in winter. 🌅"
+)
+CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH = "brightness_earliest_evening_fade_finish"
+DOCS[CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: "
+    "brightness does not reach the minimum before this time (HH:MM:SS, 12:00 to "
+    "00:00). Prevents dark evenings in winter. 🌇"
+)
+CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH = "brightness_latest_evening_fade_finish"
+DOCS[CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH] = (
+    "(Only used if `brightness_mode='solar'`) Boundary, not a finish time: "
+    "brightness reaches the minimum by this time (HH:MM:SS, 12:00 to 00:00). Has "
+    "the lights ready for bedtime in summer. 🌇"
+)
+CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START = "color_temp_earliest_morning_fade_start"
+DOCS[CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a start time: the color "
+    "does not leave the minimum before this time (HH:MM:SS, 00:00 to 12:00). "
+    "Prevents cool light very early in summer. 🌅"
+)
+CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH = "color_temp_latest_morning_fade_finish"
+DOCS[CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the "
+    "color reaches the maximum by this time (HH:MM:SS, 00:00 to 12:00). Keeps "
+    "winter mornings from staying warm for long. 🌅"
+)
+CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH = "color_temp_earliest_evening_fade_finish"
+DOCS[CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the "
+    "color does not reach the minimum before this time (HH:MM:SS, 12:00 to 00:00). "
+    "Keeps winter evenings from turning warm too early. 🌇"
+)
+CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH = "color_temp_latest_evening_fade_finish"
+DOCS[CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH] = (
+    "(Only used if `color_temp_mode='solar'`) Boundary, not a finish time: the "
+    "color reaches the minimum by this time (HH:MM:SS, 12:00 to 00:00). Has the "
+    "color ready for bedtime in summer. 🌇"
 )
 
 CONF_TAKE_OVER_CONTROL, DEFAULT_TAKE_OVER_CONTROL = "take_over_control", True
@@ -287,7 +369,8 @@ CONF_ADAPT_UNTIL_SLEEP, DEFAULT_ADAPT_UNTIL_SLEEP = (
 DOCS[CONF_ADAPT_UNTIL_SLEEP] = (
     "Blend nighttime color toward the configured sleep color at solar midnight. "
     "Custom color ramps only blend if the dark ramp leaves room on both sides of "
-    "solar midnight. Does not change the unscaled brightness curve. "
+    "solar midnight. With `color_temp_mode='solar'`, the blend starts after the "
+    "evening fade. Does not change the unscaled brightness curve. "
     "Forces the `sleep` intensity floor. 🌙"
 )
 
@@ -491,7 +574,7 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
         DEFAULT_BRIGHTNESS_MODE,
         selector.SelectSelector(  # type: ignore[arg-type]
             selector.SelectSelectorConfig(
-                options=["default", "linear", "tanh"],
+                options=["default", "linear", "tanh", "solar"],
                 multiple=False,
                 mode=selector.SelectSelectorMode.DROPDOWN,
             ),
@@ -500,11 +583,20 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
     (CONF_BRIGHTNESS_MODE_TIME_DARK, DEFAULT_BRIGHTNESS_MODE_TIME_DARK, int),
     (CONF_BRIGHTNESS_MODE_TIME_LIGHT, DEFAULT_BRIGHTNESS_MODE_TIME_LIGHT, int),
     (
+        CONF_BRIGHTNESS_PEAK_FLATNESS,
+        DEFAULT_BRIGHTNESS_PEAK_FLATNESS,
+        int_between(0, 100),
+    ),
+    (CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START, NONE_STR, str),
+    (CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH, NONE_STR, str),
+    (CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH, NONE_STR, str),
+    (CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH, NONE_STR, str),
+    (
         CONF_COLOR_TEMP_MODE,
         DEFAULT_COLOR_TEMP_MODE,
         selector.SelectSelector(  # type: ignore[arg-type]
             selector.SelectSelectorConfig(
-                options=["default", "linear", "tanh"],
+                options=["default", "linear", "tanh", "solar"],
                 multiple=False,
                 mode=selector.SelectSelectorMode.DROPDOWN,
             ),
@@ -512,6 +604,15 @@ VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
     ),
     (CONF_COLOR_TEMP_MODE_TIME_DARK, DEFAULT_COLOR_TEMP_MODE_TIME_DARK, int),
     (CONF_COLOR_TEMP_MODE_TIME_LIGHT, DEFAULT_COLOR_TEMP_MODE_TIME_LIGHT, int),
+    (
+        CONF_COLOR_TEMP_PEAK_FLATNESS,
+        DEFAULT_COLOR_TEMP_PEAK_FLATNESS,
+        int_between(0, 100),
+    ),
+    (CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START, NONE_STR, str),
+    (CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH, NONE_STR, str),
+    (CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH, NONE_STR, str),
+    (CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH, NONE_STR, str),
     (CONF_TAKE_OVER_CONTROL, DEFAULT_TAKE_OVER_CONTROL, bool),
     (
         CONF_TAKE_OVER_CONTROL_MODE,
@@ -595,6 +696,14 @@ EXTRA_VALIDATION: dict[str, tuple[Any, Any]] = {
     CONF_BRIGHTNESS_MODE_TIME_DARK: (cv.time_period, timedelta_as_int),
     CONF_COLOR_TEMP_MODE_TIME_LIGHT: (cv.positive_time_period, timedelta_as_int),
     CONF_COLOR_TEMP_MODE_TIME_DARK: (cv.positive_time_period, timedelta_as_int),
+    CONF_BRIGHTNESS_EARLIEST_MORNING_FADE_START: (cv.time, str),
+    CONF_BRIGHTNESS_LATEST_MORNING_FADE_FINISH: (cv.time, str),
+    CONF_BRIGHTNESS_EARLIEST_EVENING_FADE_FINISH: (cv.time, str),
+    CONF_BRIGHTNESS_LATEST_EVENING_FADE_FINISH: (cv.time, str),
+    CONF_COLOR_TEMP_EARLIEST_MORNING_FADE_START: (cv.time, str),
+    CONF_COLOR_TEMP_LATEST_MORNING_FADE_FINISH: (cv.time, str),
+    CONF_COLOR_TEMP_EARLIEST_EVENING_FADE_FINISH: (cv.time, str),
+    CONF_COLOR_TEMP_LATEST_EVENING_FADE_FINISH: (cv.time, str),
 }
 
 

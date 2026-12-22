@@ -1,5 +1,6 @@
 """YAML validation for Adaptive Lighting profiles."""
 
+import dataclasses
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -15,10 +16,25 @@ from .const import (
     DOMAIN,
     INTERVAL_MIN_ERROR,
     MIN_INTERVAL,
+    NONE_STR,
 )
+from .solar import Boundaries
 
 _LOGGER = logging.getLogger(__name__)
 PACKAGE_MERGE_HINT = "list"
+
+
+def solar_boundaries_problem(config: Mapping[str, Any]) -> str | None:
+    """Describe why the boundaries for the `solar` modes cannot be used, if so."""
+    for prefix in ("brightness", "color_temp"):
+        times = {}
+        for field in dataclasses.fields(Boundaries):
+            value = config.get(f"{prefix}_{field.name}")
+            if value not in (None, "", NONE_STR):
+                times[field.name] = cv.time(value)
+        if problem := Boundaries(**times).problem():
+            return f"Invalid `{prefix}` boundaries: {problem}"
+    return None
 
 
 def _all_unique_names(value: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -29,6 +45,8 @@ def _all_unique_names(value: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _yaml_schema(saved_intervals: Mapping[str | None, Any]) -> vol.Schema:
     def validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
+        if problem := solar_boundaries_problem(profile):
+            raise vol.Invalid(problem)
         seconds = profile[CONF_INTERVAL]
         if seconds >= MIN_INTERVAL:
             return profile
